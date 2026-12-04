@@ -4,6 +4,22 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/). Les
 
 *Based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), following [semantic versioning](https://semver.org/). Each version is described in French, then in English.*
 
+## [1.10.0] — 2026-12-04
+
+### Ajouté
+- **Style segments** (`ring_style: segments`, menu « Couronne ouverte » de l'éditeur) : la couronne ouverte devient des quartiers arrondis séparés par un espace. Chaque quartier garde une bande à son pied (couleur de l'entrée si elle est allumée) qui gonfle jusqu'à remplir le quartier sous la souris ou le doigt, sur un ressort souple ; un appui écrase le quartier, qui rebondit et bouscule ses voisins ; les quartiers sortent du bouton l'un après l'autre à l'ouverture et à l'entrée d'un groupe ; pendant un réglage, le quartier se remplit selon la valeur. Texte en noir ou en blanc selon ce qui est lisible, thèmes clair et sombre, souris, doigt et clavier, « réduire les animations » respecté. Sans réglage, rien ne change.
+- Dans l'éditeur, les réglages sans effet avec ce style (animation d'ouverture, forme et fondu de la zone, traits de séparation, lueur) sont grisés, avec une explication.
+- Animation du style segments dans le README ; `scripts/demo-gif.js` accepte des options de carte.
+- 53 vérifications automatiques de plus (390 au total).
+
+#### English
+
+##### Added
+- **Segments style** (`ring_style: segments`, editor's "Open dial" menu): the open dial becomes rounded slices separated by a gap. Each slice keeps a strip at its foot (the entry's color when it is on) that swells until it fills the slice under the mouse or the finger, on a soft spring; a press squashes the slice, which bounces back and nudges its neighbours; the slices pop out of the knob one after another on opening and when entering a group; during a setting, the slice fills up as the value changes. Black or white text, whichever reads best, light and dark themes, mouse, finger and keyboard, "reduce motion" respected. Without the setting, nothing changes.
+- In the editor, the settings that have no effect with this style (opening animation, zone shape and fade, separator lines, glow) are greyed out, with an explanation.
+- Segments style animation in the README; `scripts/demo-gif.js` accepts card options.
+- 53 more automated checks (390 in total).
+
 ## [1.9.1] — 2026-11-17
 
 ### Corrigé
@@ -302,6 +318,7 @@ Première version publique : cercle de 2 à 10 entrées, zones tactiles, variate
 
 First public release: dial of 2 to 10 entries, touch zones, dimmer (long press, mouse wheel), percentage under lights, corner buttons, button row, 7 themes, 7 opening animations, card appearance, full visual editor, touch screen, mouse and keyboard, auto-collapse.
 
+[1.10.0]: https://github.com/benshoesweb/radial-selector-card/releases/tag/v1.10.0
 [1.9.1]: https://github.com/benshoesweb/radial-selector-card/releases/tag/v1.9.1
 [1.9.0]: https://github.com/benshoesweb/radial-selector-card/releases/tag/v1.9.0
 [1.8.2]: https://github.com/benshoesweb/radial-selector-card/releases/tag/v1.8.2

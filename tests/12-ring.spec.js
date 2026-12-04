@@ -323,7 +323,7 @@ module.exports = async (browser, h) => {
       r.stillOpen = $('details.section.ring').open;
       return r;
     });
-    check('section fermée par défaut, titre « Couronne ouverte : zones et icônes », 11 réglages', r.closed && r.title === 'Couronne ouverte : zones et icônes' && r.fields.length === 11, r);
+    check('section fermée par défaut, titre « Couronne ouverte : zones et icônes », 12 réglages (dont le style de la couronne)', r.closed && r.title === 'Couronne ouverte : zones et icônes' && r.fields.length === 12 && r.fields[0] === 'ring_style', r);
     check('fondu de la zone : knob écrit, edge (défaut) retiré', r.zf === 'knob' && r.zf2 === false, r);
     check('curseurs : valeur écrite, valeur par défaut retirée ; la section reste ouverte', r.a === 270 && r.b === false && r.openAfter && r.c === 0.8 && r.d === 0.9 && r.e === 6, r);
     check('creux (curseur) : 0 écrit, 12 (= actuel) retiré', r.f === 0 && r.g === false, r);
