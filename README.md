@@ -216,6 +216,8 @@ With `ring_style: segments` (editor: **Open dial** section, **Dial style**), the
 
 `zone_gap` and `zone_edge` still set where the slices start and end; the opening animation, the hovered zone's shape and fade, the separators and the glow do not apply. With "reduce motion" turned on in the system, there is no spring: the slices fill and empty straight away.
 
+*Style inspired by the [Radial menu](https://stackd.codes) of the StackD kit; the card's code is its own.*
+
 ![Segments style](https://raw.githubusercontent.com/benshoesweb/radial-selector-card/main/images/segments.gif)
 
 ```yaml
@@ -487,6 +489,8 @@ Avec `ring_style: segments` (éditeur : section **Couronne ouverte**, **Style de
 - pendant un réglage à l'appui long (luminosité, volume, consigne…), le quartier se remplit selon la valeur.
 
 `zone_gap` et `zone_edge` règlent toujours le début et la fin des quartiers ; l'animation d'ouverture, la forme et le fondu de la zone survolée, les traits de séparation et la lueur ne s'appliquent pas. Avec « réduire les animations » activé dans le système, pas de ressort : les quartiers se remplissent et se vident tout de suite.
+
+*Style inspiré du [Radial menu](https://stackd.codes) du kit StackD ; le code de la carte lui est propre.*
 
 ![Style segments](https://raw.githubusercontent.com/benshoesweb/radial-selector-card/main/images/segments.gif)
 
