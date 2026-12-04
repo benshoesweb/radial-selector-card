@@ -1,6 +1,7 @@
 // Animation d'aperçu du README (images/demo.gif) : une couronne avec lumière, thermostat, volet, ampli,
 // ventilateur et un groupe, pilotée à la souris dans Chrome sans interface (banc d'essai des tests).
-// Usage : node scripts/demo-gif.js [sortie.gif]      (demande ffmpeg ; après « npm install »)
+// Usage : node scripts/demo-gif.js [sortie.gif] [options en JSON]      (demande ffmpeg ; après « npm install »)
+//   ex. : node scripts/demo-gif.js images/segments.gif '{"ring_style":"segments"}'
 const h = require('../tests/harness.js');
 const fs = require('fs');
 const os = require('os');
@@ -8,6 +9,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const GIF = path.resolve(process.argv[2] || path.join(__dirname, '..', 'images', 'demo.gif'));
+const EXTRA = JSON.parse(process.argv[3] || '{}');   // options ajoutées à la carte de démonstration
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'rsc-demo-'));
 const Z = 1.5;              // agrandissement (zoom CSS) : image plus nette
 const CW = 400, CH = 450;   // carte de 380 px de large, avant agrandissement
@@ -42,7 +44,7 @@ const ITEMS = [
   const { page } = t;
 
   // Faux Home Assistant : les appels de service modifient les états, comme le ferait HA
-  await page.evaluate(([items, ZOOM]) => {
+  await page.evaluate(([items, ZOOM, extra]) => {
     const cur = document.getElementById('cur');
     window.addEventListener('mousemove', (e) => { cur.style.transform = 'translate(' + e.clientX / ZOOM + 'px,' + e.clientY / ZOOM + 'px)'; }, true);
     window.addEventListener('mousedown', () => cur.classList.add('down'), true);
@@ -78,9 +80,9 @@ const ITEMS = [
       },
     });
     const el = document.getElementById('a');
-    el.setConfig({ type: 'custom:radial-selector-card', name: 'Maison', auto_close: 0, show_names: true, show_label: true, items });
+    el.setConfig({ type: 'custom:radial-selector-card', name: 'Maison', auto_close: 0, show_names: true, show_label: true, ...extra, items });
     el.hass = window.makeHass();
-  }, [ITEMS, Z]);
+  }, [ITEMS, Z, EXTRA]);
   await page.waitForTimeout(400);
 
   // Souris : déplacements fluides

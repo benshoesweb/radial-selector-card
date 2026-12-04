@@ -41,6 +41,12 @@
  *   show_names        false (défaut) | true : nom de chaque entrée et groupe en petit sous l'icône
  *                     (le nom choisi, sinon celui de Home Assistant ; la valeur passe en dessous)
  * Couronne ouverte (défauts = forme actuelle) :
+ *   ring_style        disc (défaut : disque, zones éclairées) | segments (quartiers arrondis séparés ; chaque quartier
+ *                     garde une pastille au pied, couleur de l'entrée si elle est allumée, qui se gonfle jusqu'au bord
+ *                     sous la souris ou le doigt, sur un ressort souple ; l'appui écrase le quartier, qui rebondit
+ *                     et bouscule ses voisins ; les quartiers sortent du bouton un par un à l'ouverture et à
+ *                     l'entrée d'un groupe ; pendant un réglage, le quartier se remplit selon la valeur).
+ *                     Avec segments, open_animation, zone_style, zone_fade, separators et glow_size ne s'appliquent pas.
  *   open_size         200–280 (défaut 260) : diamètre du disque ouvert, en % du diamètre du bouton
  *   knob_shrink       0.5–1 (défaut 1) : taille du bouton à l'ouverture (0.8 = il recule de 20 %)
  *   icon_radius       0.7–1.1 (défaut 0.99) : distance des icônes au centre, en diamètres de bouton
@@ -109,6 +115,7 @@
   const ZONE_STYLES = ['fill', 'halo', 'band'];
   const SEPARATORS = ['normal', 'soft', 'none'];
   const ZONE_FADES = ['edge', 'knob', 'none'];
+  const RING_STYLES = ['disc', 'segments'];
   // Couronne ouverte : valeurs de la forme actuelle (voir ringGeometry)
   const RING_DEFAULTS = { open_size: 260, knob_shrink: 1, icon_radius: 0.99, zone_gap: 12, zone_edge: 14, glow_size: 100 };
   const numIn = (v, d, lo, hi) => { const n = Number(v); return v !== null && v !== undefined && v !== '' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -126,6 +133,7 @@
       glow: numIn(c.glow_size, 100, 0, 200) / 100,
       press: c.knob_press === true,
       wave: c.open_wave === true,
+      style: RING_STYLES.includes(c.ring_style) ? c.ring_style : 'disc',
     };
     // Décalage de l'icône dans son rayon (7 = forme d'origine, icône à 0,99 diamètre du centre)
     g.io = c.icon_radius === undefined || c.icon_radius === null || c.icon_radius === '' ? 7 : Math.round(((1.075 - g.ir) * 100) / 1.2 * 100) / 100;
@@ -133,8 +141,56 @@
     // creux « auto » = celui d'origine (0,0844 diamètre), soit 0,64 × diamètre + 12 px avec un bouton entier
     const k = 0.5 * g.ks + 1 / 18 + (g.gap === null ? 0.0844 : 0);
     g.zin = `calc(var(--radius) * ${Math.round(k * 10000) / 10000} + ${g.gap === null ? 12 : 13 + g.gap}px)`;
+    // Mêmes valeurs en nombres (style segments, dessiné en JS) : rayon intérieur = bouton × zinK + zinPx
+    g.zinK = k;
+    g.zinPx = g.gap === null ? 12 : 13 + g.gap;
     return g;
   };
+
+  // ---------- Style « segments » : géométrie et ressorts ----------
+  const TAU = Math.PI * 2;
+  // Remplissage des quartiers (part de l'épaisseur) : au repos, entrée choisie, départ pendant un réglage
+  const SEG_REST = 0.07;
+  const SEG_SEL = 0.12;
+  const SEG_DIM0 = 0.06;
+  // Après un appui, le quartier reste plein ce temps (au doigt, il n'y a pas de survol pour le montrer)
+  const SEG_HOLD_MS = 550;
+  // Quartier de couronne entre les rayons r0 et r1 et les angles a0 et a1 (radians). Ses bords droits sont
+  // parallèles à ceux des voisins (écart « gap » constant) et ses quatre coins sont arrondis (co dehors, ci dedans).
+  const segPath = (r0, r1, a0, a1, gap, co, ci) => {
+    const xy = (r, a) => `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`;
+    if (a1 - a0 >= TAU - 1e-6) {
+      // Une seule entrée : un anneau entier (deux cercles, le trou au milieu)
+      const ring = (r) => `M${xy(r, 0)}A${r.toFixed(2)} ${r.toFixed(2)} 0 1 1 ${xy(r, Math.PI)}A${r.toFixed(2)} ${r.toFixed(2)} 0 1 1 ${xy(r, 0)}Z`;
+      return ring(r1) + ring(r0);
+    }
+    // Angle du bord de départ (side -1) ou de fin (side 1) au rayon r : décalé de gap/2 en longueur
+    const side = (r, k) => (k < 0 ? a0 : a1) - k * Math.asin(Math.min(0.99, gap / 2 / r));
+    const thick = Math.max(0.5, r1 - r0);
+    const openOut = side(r1, 1) - side(r1, -1);
+    const openIn = side(r0, 1) - side(r0, -1);
+    const lim = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const ro = lim(co, 0.5, Math.max(0.5, Math.min(thick * 0.42, r1 * openOut * 0.42)));
+    const rin = lim(ci, 0.5, Math.max(0.5, Math.min(thick * 0.3, r0 * openIn * 0.42)));
+    const big = openOut - (2 * ro) / r1 > Math.PI ? 1 : 0;
+    // Chaque coin : on arrive le long d'un côté, on tourne autour du coin vif (point de contrôle), on repart
+    return [
+      `M${xy(r0 + rin, side(r0 + rin, -1))}`,
+      `L${xy(r1 - ro, side(r1 - ro, -1))}`,
+      `Q${xy(r1, side(r1, -1))} ${xy(r1, side(r1, -1) + ro / r1)}`,
+      `A${r1.toFixed(2)} ${r1.toFixed(2)} 0 ${big} 1 ${xy(r1, side(r1, 1) - ro / r1)}`,
+      `Q${xy(r1, side(r1, 1))} ${xy(r1 - ro, side(r1 - ro, 1))}`,
+      `L${xy(r0 + rin, side(r0 + rin, 1))}`,
+      `Q${xy(r0, side(r0, 1))} ${xy(r0, side(r0, 1) - rin / r0)}`,
+      `A${r0.toFixed(2)} ${r0.toFixed(2)} 0 0 0 ${xy(r0, side(r0, -1) + rin / r0)}`,
+      `Q${xy(r0, side(r0, -1))} ${xy(r0 + rin, side(r0 + rin, -1))}`,
+      'Z',
+    ].join('');
+  };
+  // Ressort amorti : x suit « to » avec la vitesse v ; raideur k, amortissement d (souple : il dépasse et oscille)
+  const spring = (x) => ({ x, v: 0, to: x });
+  const springStep = (q, dt, k, d) => { q.v += (k * (q.to - q.x) - d * q.v) * dt; q.x += q.v * dt; };
+  const springRest = (q) => Math.abs(q.to - q.x) < 0.0005 && Math.abs(q.v) < 0.001;
   // Thèmes du bouton (knob_theme) et animations d'ouverture (open_animation) ; le 1er est le défaut
   const SKINS = ['metal', 'ha', 'glass', 'neumorph', 'brass', 'carbon', 'neon'];
   const ANIMS = ['fan', 'bloom', 'spiral', 'cascade', 'pop', 'fade', 'none'];
@@ -1438,6 +1494,59 @@
     .selector.anim-none .icon {
       transition: none !important;
     }
+
+    /* =====================================================================
+     * STYLE « SEGMENTS » (ring_style: segments) — classe anim-segments sur .selector.
+     * Quartiers arrondis séparés, avec une pastille au pied qui se gonfle. Le dessin (SVG .segs),
+     * l'apparition et les rebonds sont animés en JS (_segRun) ; ici, les couleurs et l'immobilité
+     * des entrées (le JS les fait sortir avec leur quartier).
+     * ===================================================================== */
+    .selector.anim-segments {
+      --rsc-rind: color-mix(in srgb, var(--rsc-icon-color, #fff) 11%, var(--rsc-inner-bg, #2b2d31));
+      --rsc-pith: color-mix(in srgb, var(--rsc-icon-color, #fff) 26%, var(--rsc-inner-bg, #2b2d31));
+    }
+    .selector.anim-segments ul::before { background: transparent; box-shadow: none; }
+    .selector.anim-segments .zone,
+    .selector.anim-segments .sep,
+    .selector.anim-segments li::before { display: none; }
+    .selector.anim-segments li,
+    .selector.anim-segments.active li {
+      transform: rotate(var(--rsc-rot));
+      transition: none;
+      opacity: 0;
+    }
+    .selector.anim-segments .icon,
+    .selector.anim-segments.active .icon {
+      transform: rotate(calc(var(--rsc-rot) * -1));
+      transition: color 0.15s ease, opacity 0.2s ease;
+    }
+    .selector.anim-segments .nm,
+    .selector.anim-segments .lvl { transition: color 0.15s ease; }
+    .segs {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: calc(var(--rsc-open) * 1%);
+      aspect-ratio: 1 / 1;
+      transform: translate(-50%, -50%);
+      overflow: visible;
+      pointer-events: none;
+    }
+    .segs g { opacity: 0; }
+    .segs .rind {
+      fill: var(--rsc-rind);
+      filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.28));
+    }
+    .segs .flesh { fill: var(--rsc-pith); transition: fill 0.2s ease; }
+    .segs g.on .flesh,
+    .segs g.full .flesh { fill: var(--rsc-fl); }
+    /* Texte lisible quand la pastille passe dessous : le nom et la valeur d'abord, puis l'icône */
+    .selector.anim-segments li.ink-t .nm,
+    .selector.anim-segments li.ink-t .lvl { color: var(--rsc-ink); text-shadow: none; opacity: 1; }
+    /* survolée mais pas encore recouverte : l'icône garde sa couleur (le blanc du mode disque disparaîtrait sur un thème clair) */
+    .selector.anim-segments li.lit .icon { color: var(--rsc-ci); }
+    .selector.anim-segments li.lit:not(.on) .icon { color: var(--rsc-icon-color); }
+    .selector.anim-segments li.ink-i .icon { color: var(--rsc-ink); opacity: 1; }
   `;
 
   // ---------- Traductions (suit la langue de Home Assistant ; anglais par défaut) ----------
@@ -1472,6 +1581,8 @@
       zone_opacity: 'Remplissage de la zone survolée :',
       knob_hint: '« Thème Home Assistant » reprend les couleurs du thème actif et change avec lui. Si « réduire les animations » est activé sur l\'appareil, l\'ouverture se fait en fondu.',
 
+      ring_style: 'Style de la couronne', rs_disc: 'Disque, zones éclairées (défaut)', rs_segments: 'Segments : quartiers arrondis qui se remplissent avec un rebond',
+      seg_hint: 'Avec les segments, l\'animation d\'ouverture, la forme et le fondu de la zone survolée, les traits de séparation et la lueur ne s\'appliquent pas : les quartiers ont leurs propres animations.',
       sec_ring: 'Couronne ouverte : zones et icônes', ring_hint: 'Sans réglage, la couronne garde sa forme actuelle. Rapprochez les icônes et supprimez le creux pour agrandir les zones ; faites reculer le bouton pour les agrandir encore. Les icônes ne descendent jamais plus bas que ce qui laisse leur nom et leur valeur hors du bouton. Le remplissage de la zone survolée et l\'animation d\'ouverture se règlent dans « Style du bouton ».',
       open_size: 'Disque ouvert :', open_size_unit: '% du bouton', knob_shrink: 'Bouton à l\'ouverture : ×', icon_radius: 'Icônes, distance au centre : ×', icon_radius_unit: 'bouton',
       zone_gap: 'Creux entre le liseré et les zones (12 = actuel) :', zone_edge: 'Au bord du disque (marge, fondu ou ombre) :', glow_size: 'Lueur de l\'entrée choisie ou survolée :',
@@ -1559,6 +1670,8 @@
       zone_opacity: 'Hovered zone fill:',
       knob_hint: '"Home Assistant theme" uses the colors of the active theme and changes with it. If "reduce motion" is enabled on the device, the dial opens with a fade.',
 
+      ring_style: 'Dial style', rs_disc: 'Disc with lit zones (default)', rs_segments: 'Segments: rounded slices that fill with a bounce',
+      seg_hint: 'With segments, the opening animation, the hovered zone\'s shape and fade, the separator lines and the glow do not apply: the slices have their own animations.',
       sec_ring: 'Open dial: zones and icons', ring_hint: 'Without settings, the dial keeps its current shape. Bring the icons closer and remove the gap to enlarge the zones; shrink the knob to enlarge them further. The icons never go closer than what keeps their name and value clear of the knob. The hovered zone fill and the opening animation are set under "Knob style".',
       open_size: 'Open disc:', open_size_unit: '% of the knob', knob_shrink: 'Knob when open: ×', icon_radius: 'Icons, distance from center: ×', icon_radius_unit: 'knob',
       zone_gap: 'Gap between the rim and the zones (12 = current):', zone_edge: 'At the disc edge (margin, fade or shadow):', glow_size: 'Glow of the selected or hovered entry:',
@@ -1728,7 +1841,12 @@
       if (this._open) this._armClose();
       this._refreshCountInk();
     }
-    disconnectedCallback() { clearTimeout(this._closeTimer); this._closeTimer = null; }
+    disconnectedCallback() {
+      clearTimeout(this._closeTimer);
+      this._closeTimer = null;
+      cancelAnimationFrame(this._sgRaf);
+      this._sgRaf = 0;
+    }
 
     _t(key, vars) { return tr(langOf(this._hass), key, vars); }
 
@@ -1995,6 +2113,7 @@
         this._ptr = { x: e.clientX, y: e.clientY };
         this._touchDown(e);
         this._mouseDown(e);
+        this._segRun();
       });
       sel.addEventListener('pointermove', (e) => {
         if (e.pointerType === 'touch') this._lastFinger = Date.now();
@@ -2008,11 +2127,13 @@
         if (this._dim && e.pointerId === this._dim.id) this._dimEnd();
         this._touchUp(e);
         this._mouseUp(e);
+        this._segRun();
       });
       sel.addEventListener('pointercancel', (e) => {
         if (this._dim && e.pointerId === this._dim.id) this._dimEnd();
         this._touchEnd();
         this._mouseEnd();
+        this._segRun();
       });
       sel.addEventListener('pointerleave', (e) => {
         if (e.pointerType !== 'touch' && !this._mouse && !this._dim) this._setHover(null);
@@ -2071,17 +2192,24 @@
       const names = this._config.show_names === true;
       this._sel.classList.toggle('names', names);
       this._sel.classList.toggle('novals', this._config.show_brightness === false);
+      // Style segments : chair des quartiers (couleur de l'entrée, éclaircie) et encre lisible dessus
+      const seg = this._segMode();
+      const segCol = seg ? list.map((_, i) => this._segColors(this._colors[i].c)) : [];
       const lis = list.map((it, i) => `
-        <li data-index="${i}" class="${isGroup(it) ? 'group' : ''}" style="--rsc-n:${i + 1};--rsc-rot:${this._step * i}deg;--rsc-c:${this._colors[i].c};--rsc-cd:${this._colors[i].d};--rsc-ci:${this._colors[i].i}">
+        <li data-index="${i}" class="${isGroup(it) ? 'group' : ''}" style="--rsc-n:${i + 1};--rsc-rot:${this._step * i}deg;--rsc-c:${this._colors[i].c};--rsc-cd:${this._colors[i].d};--rsc-ci:${this._colors[i].i}${seg ? `;--rsc-ink:${segCol[i].ink}` : ''}">
           <div class="icon"><ha-icon data-circle-icon="${i}" icon="${esc(this._getEntityIcon(it, isGroup(it) ? 'mdi:folder-multiple-outline' : 'mdi:lightbulb'))}"></ha-icon>${names ? `<span class="nm" aria-hidden="true">${esc(this._getEntityName(it))}</span>` : ''}<span class="lvl" aria-hidden="true"></span></div>
           <input type="radio" name="rsc-${this._uid}" aria-label="${esc(this._getEntityName(it))}" ${i === 0 ? 'checked' : ''}>
         </li>`).join('');
 
-      this._ul.innerHTML = `<div class="zones" aria-hidden="true" style="--rsc-zone-a-hot:${zoneOp}">${zones}</div>${lis}`;
+      const segs = seg
+        ? `<svg class="segs" aria-hidden="true" focusable="false">${list.map((_, i) => `<g style="--rsc-fl:${segCol[i].fl}"><path class="rind"></path><path class="flesh"></path></g>`).join('')}</svg>`
+        : '';
+      this._ul.innerHTML = `<div class="zones" aria-hidden="true" style="--rsc-zone-a-hot:${zoneOp}">${zones}</div>${segs}${lis}`;
       this._ul.style.setProperty('--rsc-nmw', `calc(var(--radius) * ${r2(Math.min(0.72, 1.55 * Math.sin(Math.PI / Math.max(n, 2))))})`);
       this._lis = [...this._ul.querySelectorAll('li')];
       this._zones = [...this._ul.querySelectorAll('.zone')];
       this._radios = [...this._ul.querySelectorAll('input[type="radio"]')];
+      this._segInit();
 
       // Les icônes (boutons radio) ne servent plus qu'au clavier : Tab puis Espace / Entrée.
       // Un clic souris ou un appui tactile a déjà été traité par la zone.
@@ -2139,20 +2267,25 @@
     }
 
     _enter(i) {
-      this._path = [...this._path, i];
       this._haptic('light');
-      this._rebuildRing();
+      this._segLeave(i, () => {
+        this._path = [...this._path, i];
+        this._rebuildRing();
+      });
     }
 
     _back() {
-      const from = this._path[this._path.length - 1];
-      this._path = this._path.slice(0, -1);
       this._haptic('light');
-      this._rebuildRing();
-      if (from != null && from < this._items.length) this._select(from);
+      this._segLeave(-1, () => {
+        const from = this._path[this._path.length - 1];
+        this._path = this._path.slice(0, -1);
+        this._rebuildRing();
+        if (from != null && from < this._items.length) this._select(from);
+      });
     }
 
     _knobTap() {
+      if (this._sg && this._sg.leaving) return;
       if (this._open && this._path.length) this._back();
       else this._toggle();
     }
@@ -2327,6 +2460,7 @@
       const ctl = d.ctl;
       const val = quant(ctl, d.v);
       this._sel.style.setProperty('--rsc-dim', String(fracOf(ctl, val)));
+      if (this._sg) { this._sg.dim = fracOf(ctl, val); this._segRun(); }
       const multi = ctl.modes && ctl.modes.length > 1;
       const txt = ctl.fmt(val);
       // texte long (« 3300 K », « 21,5° ») : plus petit pour ne pas toucher le repère du bouton
@@ -2407,6 +2541,7 @@
       }
       if (d.ctl.modes && d.ctl.modes.length > 1) this._lastMode = { it: d.it, mode: d.ctl.mode, t: Date.now() };
       this._dim = null;
+      this._segRun();
       this._sel.classList.remove('dimming', 'mode-temp', 'mode-hue');
       setTimeout(() => { this._suppressClick = false; }, 50);
     }
@@ -2430,8 +2565,9 @@
     // Appui simple sur une entrée : ouvre le groupe, sinon lance son action
     _activate(i) {
       const it = this._items[i];
-      if (!it) return;
+      if (!it || (this._sg && this._sg.leaving)) return;
       if (isGroup(it) && !it.tap_action) { this._enter(i); return; }
+      this._segTap(i);
       this._select(i);
       this._haptic('light');
       this._syncWrite(it);
@@ -2442,7 +2578,7 @@
     // Appui long sur une entrée : molette si possible, sinon action « hold »
     _hold(i, pointerId) {
       const it = this._items[i];
-      if (!it) return;
+      if (!it || (this._sg && this._sg.leaving)) return;
       this._select(i);
       this._haptic('medium');
       this._syncWrite(it);
@@ -2582,6 +2718,219 @@
       if (this._lis) this._setHover(null);
     }
 
+    // ---------- Style « segments » (ring_style: segments) ----------
+    // Chaque quartier a ses ressorts : apparition (grow), chair (fl, part de l'épaisseur), gonflement vers
+    // l'extérieur (bulge, px), écrasement (sq : 1 = rond, moins = aplati le long du rayon et élargi) et
+    // bousculade (sway, radians autour du centre). Une boucle d'images tourne tant qu'un ressort bouge.
+    _segMode() { return !!this._config && this._config.ring_style === 'segments'; }
+
+    _segReduce() {
+      return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+
+    // Couleur lue dans le thème si c'est une variable CSS (palette du thème), puis [r, g, b]
+    _cssRgb(c) {
+      let v = String(c || '').trim();
+      const m = v.match(/^var\(\s*(--[\w-]+)\s*(?:,\s*(.+))?\)$/);
+      if (m) v = (getComputedStyle(this).getPropertyValue(m[1]) || '').trim() || (m[2] || '').trim();
+      return colorRgb(v);
+    }
+
+    // Chair d'un quartier : la couleur de l'entrée un peu éclaircie ; encre : noir ou blanc, le plus lisible dessus
+    _segColors(c) {
+      const rgb = this._cssRgb(c);
+      const mixed = rgb ? rgb.map((x) => x * 0.88 + 255 * 0.12) : null;
+      return { fl: `color-mix(in srgb, ${c} 88%, #fff)`, ink: !mixed || isLightColor(mixed) ? '#141310' : '#fff' };
+    }
+
+    _segInit() {
+      cancelAnimationFrame(this._sgRaf);
+      this._sgRaf = 0;
+      clearTimeout(this._sgT1);
+      clearTimeout(this._sgT2);
+      const svg = this._segMode() && this._ul ? this._ul.querySelector('.segs') : null;
+      if (!svg) { this._sg = null; return; }
+      const reduce = this._segReduce();
+      const open = !!this._open;
+      this._sg = {
+        svg, reduce, leaving: false, held: null, pressed: null, dim: 0, key: '',
+        list: this._lis.map((li, i) => {
+          const g = svg.children[i];
+          return {
+            li, icon: li.querySelector('.icon'), g, rind: g.children[0], flesh: g.children[1],
+            grow: spring(open && reduce ? 1 : 0), fl: spring(SEG_REST), bulge: spring(0), sq: spring(1), sway: spring(0),
+            // à l'ouverture et à l'entrée d'un groupe, les quartiers sortent du bouton l'un après l'autre
+            wait: reduce ? 0 : i * 0.035, full: false,
+          };
+        }),
+      };
+      // Redessin quand la carte change de taille ou apparaît (vue cachée puis affichée)
+      if (typeof ResizeObserver === 'function' && this._sgObs !== this._sel) {
+        if (this._sgRO) this._sgRO.disconnect();
+        this._sgRO = new ResizeObserver(() => this._segRun());
+        this._sgRO.observe(this._sel);
+        this._sgObs = this._sel;
+      }
+    }
+
+    // Entrée appuyée en ce moment (souris enfoncée ou doigt posé, hors appui long)
+    _segPressed() {
+      if (this._mouse && !this._mouse.held) return this._hover;
+      if (this._touch && !this._touch.held && !this._touch.onKnob) return this._hover;
+      return null;
+    }
+
+    _segRun() {
+      const sg = this._sg;
+      if (!sg) return;
+      // Cibles et classes tout de suite, puis la boucle si quelque chose bouge
+      const busy = this._segStep(0);
+      this._segDraw();
+      if (!busy || this._sgRaf) return;
+      let prev = performance.now();
+      const frame = (t) => {
+        this._sgRaf = 0;
+        if (this._sg !== sg) return;
+        const dt = Math.min(0.033, Math.max(0, (t - prev) / 1000));
+        prev = t;
+        const more = this._segStep(dt);
+        this._segDraw();
+        if (more) this._sgRaf = requestAnimationFrame(frame);
+      };
+      this._sgRaf = requestAnimationFrame(frame);
+    }
+
+    _segStep(dt) {
+      const sg = this._sg;
+      const pressed = this._segPressed();
+      // un nouvel appui (ou le doigt qui glisse sur un autre quartier) l'écrase un peu
+      if (pressed !== sg.pressed) {
+        if (pressed != null && sg.list[pressed] && !sg.reduce) sg.list[pressed].sq.v -= 1.5;
+        sg.pressed = pressed;
+      }
+      const dimI = this._dim ? this._dim.i : null;
+      let busy = false;
+      sg.list.forEach((s, i) => {
+        s.full = pressed === i || this._hover === i || sg.held === i || dimI === i;
+        if (!sg.leaving) {
+          s.grow.to = this._open ? 1 : 0;
+          s.fl.to = dimI === i ? SEG_DIM0 + (1 - SEG_DIM0) * sg.dim
+            : s.full ? 1 : this._selected === i ? SEG_SEL : SEG_REST;
+          s.bulge.to = this._hover === i && pressed !== i && dimI !== i ? 2 : 0;
+          s.sq.to = pressed === i ? 0.92 : 1;
+        }
+        const qs = [s.grow, s.fl, s.bulge, s.sq, s.sway];
+        if (sg.reduce) { qs.forEach((q) => { q.x = q.to; q.v = 0; }); return; }
+        if (!(dt > 0)) { if (!qs.every(springRest) || (s.wait > 0 && s.grow.to > 0)) busy = true; return; }
+        if (s.wait > 0 && s.grow.to > 0) { s.wait -= dt; busy = true; return; }
+        // petits pas : le ressort souple reste stable
+        for (let k = 0; k < 4; k++) {
+          const h = dt / 4;
+          springStep(s.grow, h, 240, 16);
+          springStep(s.fl, h, 250, 12);
+          springStep(s.bulge, h, 250, 11);
+          springStep(s.sq, h, 260, 8);
+          springStep(s.sway, h, 210, 10);
+        }
+        if (!qs.every(springRest)) busy = true;
+      });
+      return busy;
+    }
+
+    _segDraw() {
+      const sg = this._sg;
+      const W = this._sel.offsetWidth;
+      const n = sg.list.length;
+      if (!W || !n) return;
+      const g = ringGeometry(this._config);
+      const Ro = (W * g.open) / 200;                       // bord du disque ouvert
+      const R0 = W * g.zinK + g.zinPx;                     // pied des quartiers : liseré du bouton + creux
+      const R1 = Math.max(R0 + 8, Ro - Math.max(2, g.edge * 0.5));
+      const gap = Math.max(4, Ro * 0.035);
+      const co = Ro * 0.1;
+      const ci = Ro * 0.045;
+      const rIcon = W * g.ir;
+      // Hauteur (depuis le centre) du milieu de l'icône et du texte sous l'icône : avec les noms, l'icône remonte
+      const names = this._sel.classList.contains('names');
+      const iconMid = rIcon + (names ? W * 0.105 : 0);
+      const textMid = rIcon - (names ? W * 0.1 : W * 0.16);
+      sg.geo = { W, Ro, R0, R1 };
+      const key = [W, Ro, R0, R1, n].map((x) => Math.round(x * 10)).join('/');
+      if (key !== sg.key) {
+        sg.key = key;
+        sg.svg.setAttribute('viewBox', `${-Ro} ${-Ro} ${2 * Ro} ${2 * Ro}`);
+        sg.list.forEach((s, i) => {
+          const mid = -Math.PI / 2 + (i * TAU) / n;
+          s.rind.setAttribute('d', segPath(R0, R1, mid - Math.PI / n, mid + Math.PI / n, gap, co, ci));
+        });
+      }
+      const deg = 180 / Math.PI;
+      sg.list.forEach((s, i) => {
+        const mid = -Math.PI / 2 + (i * TAU) / n;
+        const k = Math.max(0, s.grow.x);
+        const sq = clamp(s.sq.x, 0.6, 1.4);
+        const sw = s.sway.x * deg;
+        const b = s.bulge.x;
+        const rm = (R0 + R1) / 2;
+        const cx = Math.cos(mid) * rm;
+        const cy = Math.sin(mid) * rm;
+        // apparition depuis le centre, gonflement le long du rayon, écrasement autour du milieu du quartier
+        s.g.setAttribute('transform', `rotate(${r2(sw)}) scale(${k.toFixed(4)}) translate(${(Math.cos(mid) * b).toFixed(2)} ${(Math.sin(mid) * b).toFixed(2)}) `
+          + `translate(${cx.toFixed(2)} ${cy.toFixed(2)}) rotate(${r2(mid * deg)}) scale(${sq.toFixed(4)} ${(2 - sq).toFixed(4)}) rotate(${r2(-mid * deg)}) translate(${(-cx).toFixed(2)} ${(-cy).toFixed(2)})`);
+        const op = String(r2(clamp(k * 1.6, 0, 1)));
+        s.g.style.opacity = op;
+        const rf = R0 + (R1 - R0) * clamp(s.fl.x, 0.04, 1);
+        s.rf = rf;
+        s.flesh.setAttribute('d', segPath(R0, rf, mid - Math.PI / n, mid + Math.PI / n, gap, co, ci));
+        const lit = s.full || s.li.classList.contains('on');
+        s.g.classList.toggle('on', s.li.classList.contains('on'));
+        s.g.classList.toggle('full', s.full);
+        // l'entrée suit son quartier : même apparition, même gonflement, même écrasement, même bousculade
+        s.li.style.opacity = op;
+        s.li.style.rotate = `${r2(sw)}deg`;
+        s.icon.style.translate = `0 ${r2(rIcon * (1 - k) - b * k)}px`;
+        s.icon.style.scale = `${(k * (2 - sq)).toFixed(4)} ${(k * sq).toFixed(4)}`;
+        s.li.classList.toggle('ink-t', lit && rf > textMid);
+        s.li.classList.toggle('ink-i', lit && rf > iconMid + W * 0.03);
+      });
+    }
+
+    // Appui sur une entrée : le quartier s'aplatit puis rebondit, ses voisins sont bousculés
+    _segTap(i) {
+      const sg = this._sg;
+      if (!sg || !sg.list[i]) return;
+      const n = sg.list.length;
+      sg.held = i;
+      clearTimeout(this._sgHeldT);
+      this._sgHeldT = setTimeout(() => { if (this._sg === sg && sg.held === i) { sg.held = null; this._segRun(); } }, SEG_HOLD_MS);
+      if (!sg.reduce) {
+        const s = sg.list[i];
+        s.sq.x = 0.8;
+        s.sq.v = 0;
+        if (n > 1) {
+          sg.list[(i + 1) % n].sway.v += 0.9;
+          sg.list[(i - 1 + n) % n].sway.v -= 0.9;
+        }
+      }
+      this._segRun();
+    }
+
+    // Changement de cercle (groupe) : le quartier choisi gonfle, les autres rentrent, puis le nouveau cercle sort
+    _segLeave(keep, then) {
+      const sg = this._sg;
+      if (!sg || sg.reduce || !this._open) { then(); return; }
+      sg.leaving = true;
+      sg.list.forEach((s, i) => {
+        s.wait = 0;
+        if (i === keep) { s.fl.to = 1; s.bulge.to = 10; s.sq.v -= 2.5; } else s.grow.to = 0;
+      });
+      this._segRun();
+      clearTimeout(this._sgT1);
+      clearTimeout(this._sgT2);
+      this._sgT1 = setTimeout(() => { if (this._sg !== sg) return; sg.list.forEach((s) => { s.grow.to = 0; }); this._segRun(); }, 170);
+      this._sgT2 = setTimeout(() => { if (this._sg !== sg || !sg.leaving) return; sg.leaving = false; then(); }, 300);
+    }
+
     _refreshHot() {
       const h = this._hover != null ? this._hover : this._selected;
       this._lis.forEach((li, k) => li.classList.toggle('hot', k === h));
@@ -2595,6 +2944,7 @@
       s.setProperty('--rsc-cur', col.c);
       s.setProperty('--rsc-cur-d', col.d);
       s.setProperty('--rsc-cur-i', col.a);
+      this._segRun();
     }
 
     _skin() {
@@ -2603,6 +2953,8 @@
 
     // Animation d'ouverture ; « réduire les animations » du système => fondu
     _anim() {
+      // Style segments : ses propres animations (JS), à la place de l'animation d'ouverture
+      if (this._segMode()) return 'segments';
       const a = ANIMS.includes(this._config.open_animation) ? this._config.open_animation : 'fan';
       const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       return reduce && a !== 'none' ? 'fade' : a;
@@ -2697,6 +3049,15 @@
       if (this._open && this._ringKey !== this._path.join('/')) { this._buildRing(); this._updateStates(); }
       this._sel.classList.toggle('active', this._open);
       this._knob.setAttribute('aria-expanded', String(this._open));
+      if (this._sg) {
+        // ouverture : les quartiers sortent l'un après l'autre ; fermeture : tous rentrent (et un changement de cercle en cours s'annule)
+        const sg = this._sg;
+        sg.leaving = false;
+        clearTimeout(this._sgT1);
+        clearTimeout(this._sgT2);
+        if (this._open) sg.list.forEach((q, i) => { q.wait = sg.reduce ? 0 : i * 0.035; });
+        this._segRun();
+      }
       if (!this._open) {
         if (this._path.length) {
           // Fermeture dans un groupe : retour au cercle principal une fois l'animation finie
@@ -2951,6 +3312,7 @@
 
       this._updateIndicators();
       this._updateLabel();
+      this._segRun();
     }
 
     // Nom d'un élément pour les lecteurs d'écran (et l'infobulle des boutons)
@@ -3332,7 +3694,7 @@
   // Options actives par défaut : l'éditeur n'écrit que « false »
   const DEFAULT_TRUE = ['show_brightness', 'show_count', 'show_halo', 'haptics', 'sync_open'];
   // Valeur par défaut des listes : choisir le défaut retire la clé
-  const SELECT_DEFAULTS = { theme: 'auto', card_style: 'border_only', knob_theme: 'metal', open_animation: 'fan', palette: 'rainbow', night_mode: 'off', count_position: 'knob', zone_style: 'fill', separators: 'normal', zone_fade: 'edge' };
+  const SELECT_DEFAULTS = { theme: 'auto', card_style: 'border_only', knob_theme: 'metal', open_animation: 'fan', palette: 'rainbow', night_mode: 'off', count_position: 'knob', zone_style: 'fill', separators: 'normal', zone_fade: 'edge', ring_style: 'disc' };
   const RANGE_DEFAULTS = { zone_opacity: 80, night_level: 60, ...RING_DEFAULTS };
 
   // Type d'action d'un bouton, pour l'éditeur
@@ -3434,6 +3796,7 @@
         centerKind(c.center_hold_action),
         NIGHT_MODES.includes(c.night_mode) ? c.night_mode : 'off',
         !!c.sync_entity,
+        c.ring_style === 'segments',
       ]);
     }
 
@@ -3662,6 +4025,7 @@
       const cardHasBg = cardStyle === 'standard' || cardStyle === 'background_only';
       const cardHasBorder = cardStyle === 'standard' || cardStyle === 'border_only';
       const cKind = centerKind(c.center_hold_action);
+      const segOn = c.ring_style === 'segments';
       const nMode = NIGHT_MODES.includes(c.night_mode) ? c.night_mode : 'off';
 
       const circleCards = c.items.map((it, idx) => this._circleCard(it, 'items', idx, c.items.length, false)).join('');
@@ -3766,7 +4130,7 @@
               <div class="field"><label>${esc(t('knob_theme'))}</label>
                 <select data-field="knob_theme">${opts(SKINS.map((k) => [k, t(`skin_${k}`)]), SKINS.includes(c.knob_theme) ? c.knob_theme : 'metal')}</select></div>
               <div class="field"><label>${esc(t('open_animation'))}</label>
-                <select data-field="open_animation">${opts(ANIMS.map((k) => [k, t(`anim_${k}`)]), ANIMS.includes(c.open_animation) ? c.open_animation : 'fan')}</select></div>
+                <select data-field="open_animation"${segOn ? ' disabled' : ''}>${opts(ANIMS.map((k) => [k, t(`anim_${k}`)]), ANIMS.includes(c.open_animation) ? c.open_animation : 'fan')}</select></div>
               <div class="field"><label>${esc(t('palette'))}</label>
                 <select data-field="palette">${opts([['rainbow', t('pal_rainbow')], ['theme', t('pal_theme')]], c.palette === 'theme' ? 'theme' : 'rainbow')}</select></div>
               <div class="field"><label>${esc(t('zone_opacity'))} <span data-range-label="zone_opacity">${esc(c.zone_opacity ?? 80)}</span> %</label>
@@ -3777,6 +4141,9 @@
 
           <div class="section ring" data-list="__top" data-idx="0" data-sec="ring">
             <div class="section-title"><span>${esc(t('sec_ring'))}</span></div>
+            <div class="field"><label>${esc(t('ring_style'))}</label>
+              <select data-field="ring_style">${opts(RING_STYLES.map((k) => [k, t(`rs_${k}`)]), segOn ? 'segments' : 'disc')}</select></div>
+            ${segOn ? `<div class="hint" style="margin:4px 0 10px">${esc(t('seg_hint'))}</div>` : ''}
             <div class="grid-2">
               <div class="field"><label>${esc(t('open_size'))} <span data-range-label="open_size">${esc(rg.open_size)}</span> ${esc(t('open_size_unit'))}</label>
                 <input type="range" data-field="open_size" min="240" max="280" step="5" value="${esc(rg.open_size)}"></div>
@@ -3787,15 +4154,15 @@
               <div class="field"><label>${esc(t('zone_edge'))} <span data-range-label="zone_edge">${esc(rg.zone_edge)}</span> px</label>
                 <input type="range" data-field="zone_edge" min="2" max="40" step="1" value="${esc(rg.zone_edge)}"></div>
               <div class="field"><label>${esc(t('glow_size'))} <span data-range-label="glow_size">${esc(rg.glow_size)}</span> %</label>
-                <input type="range" data-field="glow_size" min="0" max="200" step="10" value="${esc(rg.glow_size)}"></div>
+                <input type="range" data-field="glow_size" min="0" max="200" step="10" value="${esc(rg.glow_size)}"${segOn ? ' disabled' : ''}></div>
               <div class="field"><label>${esc(t('zone_gap'))} <span data-range-label="zone_gap">${esc(rg.zone_gap)}</span> px</label>
                 <input type="range" data-field="zone_gap" min="0" max="30" step="1" value="${esc(rg.zone_gap)}"></div>
               <div class="field"><label>${esc(t('zone_style'))}</label>
-                <select data-field="zone_style">${opts(ZONE_STYLES.map((k) => [k, t(`zs_${k}`)]), ZONE_STYLES.includes(c.zone_style) ? c.zone_style : 'fill')}</select></div>
+                <select data-field="zone_style"${segOn ? ' disabled' : ''}>${opts(ZONE_STYLES.map((k) => [k, t(`zs_${k}`)]), ZONE_STYLES.includes(c.zone_style) ? c.zone_style : 'fill')}</select></div>
               <div class="field"><label>${esc(t('zone_fade'))}</label>
-                <select data-field="zone_fade">${opts(ZONE_FADES.map((k) => [k, t(`zf_${k}`)]), ZONE_FADES.includes(c.zone_fade) ? c.zone_fade : 'edge')}</select></div>
+                <select data-field="zone_fade"${segOn ? ' disabled' : ''}>${opts(ZONE_FADES.map((k) => [k, t(`zf_${k}`)]), ZONE_FADES.includes(c.zone_fade) ? c.zone_fade : 'edge')}</select></div>
               <div class="field"><label>${esc(t('separators'))}</label>
-                <select data-field="separators">${opts(SEPARATORS.map((k) => [k, t(`sep_${k}`)]), SEPARATORS.includes(c.separators) ? c.separators : 'normal')}</select></div>
+                <select data-field="separators"${segOn ? ' disabled' : ''}>${opts(SEPARATORS.map((k) => [k, t(`sep_${k}`)]), SEPARATORS.includes(c.separators) ? c.separators : 'normal')}</select></div>
             </div>
             <div class="switches">
               ${sw('knob_press', c.knob_press === true, t('knob_press'))}
@@ -4037,7 +4404,7 @@
         }));
 
         own('[data-ring-reset]').forEach((btn) => btn.addEventListener('click', () => {
-          this._patch('__top', 0, Object.fromEntries(['open_size', 'knob_shrink', 'icon_radius', 'zone_gap', 'zone_edge', 'glow_size', 'zone_style', 'zone_fade', 'separators', 'knob_press', 'open_wave'].map((k) => [k, undefined])));
+          this._patch('__top', 0, Object.fromEntries(['ring_style', 'open_size', 'knob_shrink', 'icon_radius', 'zone_gap', 'zone_edge', 'glow_size', 'zone_style', 'zone_fade', 'separators', 'knob_press', 'open_wave'].map((k) => [k, undefined])));
         }));
 
         own('select[data-field]').forEach((sel) => sel.addEventListener('change', () => {

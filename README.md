@@ -33,6 +33,7 @@ The card and its visual editor follow Home Assistant's language (English or Fren
 - **Long press on the center knob**: turn everything off, open a pop-up or a view, or activate a scene.
 - **Closed knob**: the indicator becomes a small recessed button with the number of entities on inlaid in it (or a corner badge, as you prefer), in the Home Assistant theme's colors or your own, with a colored halo around the knob.
 - **Touch zones**: one sector per entry, lit up under the mouse or the finger. The open dial can be **tightened** to enlarge them: zones from the knob rim, icons closer, knob that shrinks when opening ([see below](#open-dial-zones-and-icons)).
+- **Segments style** (optional): the open dial becomes rounded slices whose fill swells under the mouse or the finger like jelly, with bounces and slices that pop out of the knob one after another ([see below](#segments-style)).
 - **Corner buttons** (up to 4) and a **row of buttons**: Bubble Card pop-up, view, device, with a status light.
 - **7 knob themes** (metal, Home Assistant theme, glass, soft, brass, carbon, neon) and **7 opening animations**.
 - **Night mode**, **haptic feedback** on tablets and phones, touch screen, mouse and keyboard.
@@ -150,6 +151,7 @@ extra_buttons:
 | `zone_style` | shape of the hovered zone: `fill`, `halo` (a disc of light centered on the icon), `band` (at the edge) | `fill` |
 | `separators` | lines between the zones: `normal`, `soft`, `none` | `normal` |
 | `glow_size` | 0 to 200 %: size of the colored glow of the selected or hovered entry, between its icon and the knob (`0` = no glow) | `100` |
+| `ring_style` | look of the open dial: `disc` (lit zones) or `segments` (rounded slices with an elastic fill, [see below](#segments-style)) | `disc` |
 | `knob_press` | when opening, the knob sinks then settles | `false` |
 | `open_wave` | when opening, a ring in the entry's color sweeps the dial | `false` |
 | `auto_close` | seconds before the dial closes (0 = never) | `10` |
@@ -202,6 +204,30 @@ items:
   - entity: light.kitchen
 ```
 
+### Segments style
+
+With `ring_style: segments` (editor: **Open dial** section, **Dial style**), the open dial is cut into rounded slices separated by a gap, like a citrus:
+
+- each slice keeps a small strip at its foot, in the entry's color when it is on, neutral when it is off;
+- under the mouse or the finger, the strip swells until it fills the whole slice, on a soft spring, like jelly; the text switches to black or white to stay readable;
+- a press squashes the slice, which bounces back and nudges its two neighbours; with a finger, the slice stays full for a moment so you see what you pressed;
+- on opening and when entering a group, the slices pop out of the knob one after another; the chosen group swells while the others sink;
+- during a long-press setting (brightness, volume, setpoint…), the slice fills up as the value changes.
+
+`zone_gap` and `zone_edge` still set where the slices start and end; the opening animation, the hovered zone's shape and fade, the separators and the glow do not apply. With "reduce motion" turned on in the system, there is no spring: the slices fill and empty straight away.
+
+![Segments style](https://raw.githubusercontent.com/benshoesweb/radial-selector-card/main/images/segments.gif)
+
+```yaml
+type: custom:radial-selector-card
+ring_style: segments
+show_names: true
+items:
+  - entity: light.living_room
+  - entity: climate.living_room
+  - entity: cover.living_room
+```
+
 ### Physical rotary knob (twin)
 
 The [`radial_knob_twin.yaml`](blueprints/radial_knob_twin.yaml) blueprint turns a Zigbee rotary knob into a "twin" of the card:
@@ -247,7 +273,7 @@ Tapping an entry in the card then makes the knob control it. From another automa
 ```bash
 npm ci
 npx playwright install chromium
-npm test          # 337 checks in Chrome: mouse, finger, keyboard, wheel, groups, editor…
+npm test          # 390 checks in Chrome: mouse, finger, keyboard, wheel, groups, editor…
 ```
 
 The tests also run on GitHub on every change (**Tests** workflow). History: [CHANGELOG.md](CHANGELOG.md).
@@ -279,6 +305,7 @@ La carte et son éditeur visuel suivent la langue de Home Assistant (français o
 - **Appui long sur le bouton central** : tout éteindre, ouvrir une pop-up, une vue ou activer une scène.
 - **Bouton fermé** : le voyant devient un petit bouton enfoncé où s'incruste le nombre d'entités allumées (ou une pastille dans le coin, au choix), aux couleurs du thème Home Assistant ou à celles de votre choix, et un halo coloré entoure le bouton.
 - **Zones tactiles** : un secteur par entrée, qui s'éclaire sous la souris ou le doigt. La couronne ouverte peut être **resserrée** pour les agrandir : zones dès le liseré, icônes plus près, bouton qui recule à l'ouverture ([voir plus bas](#couronne-ouverte--zones-et-icônes)).
+- **Style segments** (en option) : la couronne ouverte devient des quartiers arrondis dont le remplissage gonfle sous la souris ou le doigt comme de la gelée, avec des rebonds et des quartiers qui sortent du bouton l'un après l'autre ([voir plus bas](#style-segments)).
 - **Boutons de coin** (jusqu'à 4) et **ligne de boutons** : pop-up Bubble Card, vue, appareil, avec voyant d'état.
 - **7 thèmes** (métal, thème Home Assistant, verre, doux, laiton, carbone, néon) et **7 animations d'ouverture**.
 - **Mode nuit**, **retour haptique** sur tablette / téléphone, écran tactile, souris et clavier.
@@ -396,6 +423,7 @@ extra_buttons:
 | `zone_style` | forme de la zone survolée : `fill`, `halo` (un disque de lumière centré sur l'icône), `band` (bandeau au bord) | `fill` |
 | `separators` | traits entre les zones : `normal`, `soft` (discrets), `none` | `normal` |
 | `glow_size` | 0 à 200 % : taille de la lueur colorée de l'entrée choisie ou survolée, entre son icône et le bouton (`0` = pas de lueur) | `100` |
+| `ring_style` | allure de la couronne ouverte : `disc` (zones éclairées) ou `segments` (quartiers arrondis au remplissage élastique, [voir plus bas](#style-segments)) | `disc` |
 | `knob_press` | à l'ouverture, le bouton s'enfonce puis se cale | `false` |
 | `open_wave` | à l'ouverture, une onde de la couleur de l'entrée parcourt la couronne | `false` |
 | `auto_close` | secondes avant réduction (0 = jamais) | `10` |
@@ -448,6 +476,30 @@ items:
   - entity: light.cuisine
 ```
 
+### Style segments
+
+Avec `ring_style: segments` (éditeur : section **Couronne ouverte**, **Style de la couronne**), la couronne ouverte est découpée en quartiers arrondis séparés par un espace, comme un agrume :
+
+- chaque quartier garde une petite bande à son pied, de la couleur de l'entrée quand elle est allumée, neutre quand elle est éteinte ;
+- sous la souris ou le doigt, la bande gonfle jusqu'à remplir tout le quartier, sur un ressort souple, comme de la gelée ; le texte passe en noir ou en blanc pour rester lisible ;
+- un appui écrase le quartier, qui rebondit et bouscule ses deux voisins ; au doigt, le quartier reste plein un instant pour montrer ce qui a été appuyé ;
+- à l'ouverture et à l'entrée d'un groupe, les quartiers sortent du bouton l'un après l'autre ; le groupe choisi gonfle pendant que les autres rentrent ;
+- pendant un réglage à l'appui long (luminosité, volume, consigne…), le quartier se remplit selon la valeur.
+
+`zone_gap` et `zone_edge` règlent toujours le début et la fin des quartiers ; l'animation d'ouverture, la forme et le fondu de la zone survolée, les traits de séparation et la lueur ne s'appliquent pas. Avec « réduire les animations » activé dans le système, pas de ressort : les quartiers se remplissent et se vident tout de suite.
+
+![Style segments](https://raw.githubusercontent.com/benshoesweb/radial-selector-card/main/images/segments.gif)
+
+```yaml
+type: custom:radial-selector-card
+ring_style: segments
+show_names: true
+items:
+  - entity: light.salon
+  - entity: climate.salon
+  - entity: cover.salon
+```
+
 ### Bouton rotatif physique (jumeau)
 
 Le blueprint [`radial_knob_twin.yaml`](blueprints/radial_knob_twin.yaml) transforme un bouton rotatif Zigbee en « jumeau » de la carte :
@@ -493,7 +545,7 @@ Un appui sur une entrée de la carte la fait piloter ensuite par le bouton. Depu
 ```bash
 npm ci
 npx playwright install chromium
-npm test          # 337 vérifications dans Chrome : souris, doigt, clavier, molette, groupes, éditeur…
+npm test          # 390 vérifications dans Chrome : souris, doigt, clavier, molette, groupes, éditeur…
 ```
 
 Les tests tournent aussi sur GitHub à chaque modification (workflow **Tests**). Historique : [CHANGELOG.md](CHANGELOG.md).
